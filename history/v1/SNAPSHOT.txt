@@ -1,0 +1,42 @@
+architecture-template — v1 스냅샷
+(이 폴더가 만들어지기 전까지 GitHub에 올라가 있던 전체 상태)
+
+커밋
+----
+8538760  2026-12-17  Initial scaffold: Keycloak login + Redis session + MyBatis/MariaDB + Spring Batch daily stats
+5b4d6cb  2026-12-17  Add Jenkins CI/CD pipeline, nginx zero-downtime config, and stop tracking .md files
+
+포함된 것
+--------
+1. 핵심 비즈니스 슬라이스 (AGENTS.md §1~3, §7 범위)
+   - Keycloak OAuth2/OIDC 로그인 (JIT 프로비저닝) + Redis 기반 HttpSession
+   - MyBatis/MariaDB 영속성(JPA 미사용), Flyway 마이그레이션
+   - Spring Batch 일별 신규가입자 통계 배치
+   - Clean Architecture 레이어링(presentation/application/domain/infrastructure)
+   - TDD + 리뷰 서브에이전트 루프 → 최종 93/100 PASS
+   - WAR 패키징, 2-WAS 동시 로그인/배치 경합을 유니크 제약 + 재조회로 처리
+
+2. CI/CD 배포 파이프라인 (AGENTS.md §4) — 95/100 PASS
+   - Jenkinsfile: Checkout → Test → Package → Deploy(WAS 호스트 순차 SSH 배포)
+   - deploy/scripts/remote-deploy.sh: war 교체 → systemd 재시작 → /actuator/health 폴링
+   - deploy/systemd/architecture-template.service, architecture-template-sudoers
+   - Maven Wrapper (mvnw)
+
+3. nginx 무중단 배포 + 헬스체크 — 95/100 PASS
+   - deploy/nginx/architecture-template.conf: OSS nginx passive health check
+     (max_fails/fail_timeout), /nginx-health(nginx 자체)와 /actuator/health(백엔드 프록시) 경로 분리
+   - spring-boot-starter-actuator 추가, /actuator/health만 노출 및 permitAll
+
+포함되지 않은 것 (v1 시점 기준 TODO, v2에서 해결)
+------------------------------------------------
+- 네이버클라우드 인프라 코드 (Terraform) 없음
+- 로컬 개발환경(docker-compose) 없음 — Keycloak/Redis/MariaDB를 각자 수동 준비해야 했음
+- WAS 노드의 /opt/architecture-template 생성·sudoers 설치가 전부 수동 작업
+- AGENTS.md/README.md가 한때 실수로 GitHub에 올라갔다가(사용자 지적으로) 제거됨 — 이 커밋들부터는
+  이미 .gitignore에 *.md가 반영되어 있어 .md 파일은 포함되어 있지 않음
+
+검증
+----
+- mvn test: 13/13 통과
+- 각 슬라이스는 독립 리뷰 서브에이전트가 AGENTS.md §6 기준(스택/프로세스 준수, 확장성, 코드 품질)으로
+  채점, 90점 미만이면 수정 후 재리뷰하는 루프를 거쳤음

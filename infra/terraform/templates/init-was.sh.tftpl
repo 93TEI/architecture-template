@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# ncloud_init_script content for WAS instances — runs once at first boot.
+# Closes the two provisioning gaps flagged by the Jenkinsfile/deploy
+# review (deploy/scripts/remote-deploy.sh's header comment): the app
+# user + writable /opt/architecture-template, and the sudoers NOPASSWD
+# entry for restarting the service. Does NOT start the service — there
+# is no app.war yet until Jenkins' first deploy.
+set -euo pipefail
+
+useradd --system --create-home --shell /usr/sbin/nologin app || true
+
+mkdir -p /opt/architecture-template
+chown app:app /opt/architecture-template
+
+cat > /etc/systemd/system/architecture-template.service <<'UNIT_EOF'
+${systemd_unit_content}
+UNIT_EOF
+
+cat > /etc/sudoers.d/architecture-template <<'SUDOERS_EOF'
+${sudoers_content}
+SUDOERS_EOF
+chmod 0440 /etc/sudoers.d/architecture-template
+visudo -cf /etc/sudoers.d/architecture-template
+
+systemctl daemon-reload
+systemctl enable architecture-template

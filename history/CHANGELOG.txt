@@ -1,0 +1,23 @@
+architecture-template — 버전 히스토리
+
+이 폴더는 GitHub에 올라가는 코드 스냅샷이 시간에 따라 어떻게 바뀌었는지 보여주기 위한 것이다.
+각 버전의 상세 내용은 v{N}/SNAPSHOT.txt에 있다. (AGENTS.md/README.md 등 *.md 문서는 로컬 전용
+규칙(.gitignore)에 따라 GitHub에 올라가지 않으므로, 이 txt 파일들이 변경 이력의 기록 역할을 한다.)
+
+v1  (커밋 8538760, 5b4d6cb)
+    회원 로그인 + 일별 통계 배치 핵심 슬라이스(93/100) + Jenkins CI/CD 배포 파이프라인(95/100)
+    + nginx 무중단 배포/헬스체크(95/100). 인프라 코드와 로컬 개발환경은 아직 없음.
+    → 상세: v1/SNAPSHOT.txt
+
+v2  (이번 커밋)
+    네이버클라우드 Terraform 인프라 코드(93/100, 리뷰 3라운드 — NAT Gateway 누락/설정 오류를
+    차례로 발견·수정) + docker-compose 로컬 개발환경(94/100, 실제 기동·로그인 플로우까지 검증)
+    + .gitignore 보강 + README 갱신을 추가. AGENTS.md가 요구한 4개 구현 항목
+    (Jenkinsfile → nginx → Terraform → docker-compose)이 전부 완료된 시점.
+    → 상세: v2/SNAPSHOT.txt
+
+다음 버전에서 다룰 후보 (현재 README "범위에 대한 메모" 기준)
+    - Jenkins → WAS Private 서브넷 SSH 경로(배스천/VPN) 설계
+    - 배포 자동 롤백
+    - Spring Boot 3.4.x → 4.0.x 마이그레이션
+    - DB 복제/클러스터링

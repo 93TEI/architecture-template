@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# ncloud_init_script content for the DB instance — runs once at first boot.
+# Installs MariaDB and creates the application database/user that
+# src/main/resources/application.yml expects via SPRING_DATASOURCE_*
+# env vars (set separately in the WAS instances' architecture-template.env,
+# which this script does not manage — see README "범위에 대한 메모").
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y mariadb-server
+
+systemctl enable mariadb
+systemctl start mariadb
+
+mysql <<'SQL_EOF'
+CREATE DATABASE IF NOT EXISTS `${db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '${db_username}'@'%' IDENTIFIED BY '${db_password}';
+GRANT ALL PRIVILEGES ON `${db_name}`.* TO '${db_username}'@'%';
+FLUSH PRIVILEGES;
+SQL_EOF
+
+# Listen on the private network interface, not just localhost, so the
+# WAS instances (on a different subnet, reached only via the ACG's
+# 3306/WAS-subnet-only rule — security-groups.tf) can connect.
+sed -i 's/^bind-address.*/bind-address = 0.0.0.0/' /etc/mysql/mariadb.conf.d/50-server.cnf
+systemctl restart mariadb

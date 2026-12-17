@@ -1,0 +1,57 @@
+architecture-template — v2 스냅샷
+(v1 이후 이번에 새로 추가/수정되어 GitHub에 올라가는 상태)
+
+v1 대비 추가된 것
+-----------------
+1. 네이버클라우드 인프라 코드 (infra/terraform/) — AGENTS.md §5 다이어그램을 그대로 코드화, 93/100 PASS
+   - versions.tf, variables.tf, vpc.tf, subnets.tf, security-groups.tf, nat-gateway.tf,
+     load-balancers.tf, compute.tf, outputs.tf, terraform.tfvars.example
+   - templates/init-was.sh.tftpl, init-web.sh.tftpl, init-db.sh.tftpl (ncloud_init_script 본문)
+   - 리소스/인자명은 실제 `NaverCloudPlatform/ncloud` provider v4.0.7을
+     `terraform providers schema -json`과 공식 docs/resources/*.md 원문으로 교차검증하여 작성
+     (추측 없이 작성 — AGENTS.md §6 "모름을 확언하지 않는다" 원칙)
+   - 리뷰 3라운드 끝에 PASS: 1차(87점) WAS/DB 서브넷에 NAT Gateway/라우팅이 아예 빠져 있어
+     terraform apply는 성공해도 init 스크립트의 apt-get이 실패하는 버그 발견 → 2차(68점) 수정한
+     NAT Gateway가 subnet_no 누락으로 apply 자체가 실패할 상황 재발견 → 3차(70점) subnet_no는
+     채웠으나 잘못된 usage_type(GEN) 서브넷을 재사용 → 4차 재검증에서 전용 NATGW 서브넷으로
+     교체 후 93점 PASS
+   - WAS 인스턴스의 init_script는 deploy/systemd/architecture-template.service,
+     architecture-template-sudoers를 Terraform file()로 그대로 읽어 심어서 1번 항목(Jenkinsfile)
+     리뷰가 지적했던 "sudo/디렉토리 수동 준비" 문제를 자동화로 해소
+
+2. 로컬 개발환경 (docker-compose.yml, deploy/keycloak/realm-export.json, .env.example) — 94/100 PASS
+   - MariaDB + Redis + Keycloak(architecture-template realm/client 자동 import)을
+     `docker compose up -d` 한 줄로 기동
+   - 실제로 기동해서 MariaDB/Redis 헬스체크, Keycloak realm import, OIDC discovery,
+     admin API로 클라이언트 설정, 심지어 OAuth2 authorization_code 플로우 전체(curl로 로그인 폼
+     제출 → 302 콜백까지)를 끝까지 통과시켜 검증
+   - 리뷰에서 지적된 사소한 README 문구 오류(.env.example이 "플레이스홀더만"이라던 설명이 실제로는
+     바로 동작하는 로컬 개발용 기본값이라는 사실과 어긋남)도 이번 버전에서 같이 수정
+
+3. .gitignore 보강
+   - `.env.*` 패턴이 `.env.example`까지 가려서 추적이 안 되던 문제 수정 (`!.env.example` 예외 추가)
+   - Terraform 상태/민감 파일(`.terraform/`, `*.tfstate*`, `*.tfvars`, `terraform.tfvars.example`
+     예외) 추가
+
+4. README.md 갱신 (로컬 전용 문서, GitHub에는 올라가지 않음 — 이 history/ 폴더가 대신 변경 이력을 기록)
+   - 기술 스택 표에 Terraform/Docker Compose 행 추가
+   - "4. 인프라 프로비저닝 (Terraform)" 플로우 섹션 신설
+   - WAS 사전 준비 섹션의 "아직 수동" 서술을 "Terraform으로 자동화됨"으로 갱신(v1 시점엔 맞았으나
+     v2에서 틀려진 내용이라 바로잡음)
+   - .env.example 관련 문구 수정(위 2번 항목)
+
+v1 → v2 파일 변경 통계 (git diff --stat 기준, 5b4d6cb..HEAD)
+--------------------------------------------------------------
+신규: infra/terraform/*(.terraform.lock.hcl 포함 14개 파일), docker-compose.yml,
+      deploy/keycloak/realm-export.json, .env.example, history/*(이 폴더 자체)
+수정: .gitignore
+
+여전히 남은 것 (v2 시점 TODO, README "범위에 대한 메모" 참고)
+--------------------------------------------------------------
+- Jenkins가 Private WAS 서브넷에 실제로 SSH로 닿는 네트워크 경로(배스천/VPN/Jenkins를 VPC 내부에
+  둘지)는 AGENTS.md 다이어그램에 없는 정보라 여전히 미해결
+- DB는 단일 인스턴스(복제/클러스터링 범위 밖)
+- 배포 실패 시 자동 롤백 없음(수동 복구 안내만)
+- Spring Boot 3.4.x → 4.0.x 마이그레이션 TODO
+- terraform.tfstate에 DB 비밀번호/부트스트랩 SSH 키가 평문으로 남음 — 원격 암호화 백엔드 사용 권장
+  (코드는 작성했지만 backend 설정 자체는 범위 밖)

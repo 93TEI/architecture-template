@@ -1,0 +1,50 @@
+# Local dev only — MariaDB + Redis + Keycloak, matching the env-var
+# defaults already baked into src/main/resources/application.yml
+# (DB_HOST=localhost, DB_PORT=3306, DB_NAME=architecture_template,
+# REDIS_HOST=localhost, REDIS_PORT=6379,
+# KEYCLOAK_ISSUER_URI=http://localhost:8080/realms/architecture-template).
+# Run the app itself (`./mvnw spring-boot:run` or the IDE) on the host,
+# NOT in this compose file — that keeps the fast edit/run loop this
+# reference stack is meant to demo.
+
+services:
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
+      MARIADB_DATABASE: ${DB_NAME:-architecture_template}
+      MARIADB_USER: ${DB_USERNAME:-app}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-app}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --import-realm
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./deploy/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+
+volumes:
+  mariadb-data:
