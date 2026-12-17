@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8"/>
+    <title>architecture-template</title>
+</head>
+<body>
+<h1>architecture-template</h1>
+
+<div th:if="${loggedIn}">
+    <p th:text="|환영합니다, ${memberName}님|">환영합니다</p>
+    <form th:action="@{/logout}" method="post">
+        <button type="submit">로그아웃</button>
+    </form>
+</div>
+
+<div th:unless="${loggedIn}">
+    <p>로그인이 필요합니다.</p>
+    <a href="/oauth2/authorization/keycloak">Keycloak으로 로그인</a>
+</div>
+</body>
+</html>

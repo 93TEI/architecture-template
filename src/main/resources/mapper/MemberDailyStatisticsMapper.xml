@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.architecturetemplate.infrastructure.statistics.MemberDailyStatisticsMapper">
+
+    <resultMap id="statisticsRowMap" type="com.example.architecturetemplate.infrastructure.statistics.MemberDailyStatisticsRow">
+        <id property="id" column="id"/>
+        <result property="statDate" column="stat_date"/>
+        <result property="newMemberCount" column="new_member_count"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="findByStatDate" resultMap="statisticsRowMap">
+        SELECT id, stat_date, new_member_count, created_at
+        FROM member_daily_statistics
+        WHERE stat_date = #{statDate}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        INSERT INTO member_daily_statistics (stat_date, new_member_count, created_at)
+        VALUES (#{statDate}, #{newMemberCount}, #{createdAt})
+    </insert>
+
+</mapper>
