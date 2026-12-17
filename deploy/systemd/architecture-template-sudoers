@@ -1,0 +1,9 @@
+# Install at /etc/sudoers.d/architecture-template on each WAS node
+# (e.g. `visudo -cf` to validate, then copy with mode 0440).
+#
+# remote-deploy.sh runs as the "app" user over SSH and needs to restart the
+# systemd service without an interactive password prompt. This grants
+# exactly that one command — nothing broader — closing the gap flagged in
+# review: "sudo systemctl restart" was assumed to work with no
+# accompanying NOPASSWD provisioning.
+app ALL=(root) NOPASSWD: /usr/bin/systemctl restart architecture-template

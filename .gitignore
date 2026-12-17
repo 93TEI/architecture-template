@@ -43,3 +43,6 @@ hs_err_pid*
 
 # Testcontainers / Docker local state
 .testcontainers.properties
+
+# Markdown docs (AGENTS.md, README.md, ...) stay local only — never push to GitHub
+*.md

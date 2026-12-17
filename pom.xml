@@ -79,6 +79,13 @@
             <artifactId>spring-boot-starter-batch</artifactId>
         </dependency>
 
+        <!-- Health endpoint for nginx passive health checks and the deploy
+             script's post-restart check (deploy/scripts/remote-deploy.sh) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
         <!-- WAR packaging: provide embedded container, deploy to external container if needed -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -43,6 +43,17 @@ spring:
     jdbc:
       initialize-schema: always
 
+management:
+  endpoints:
+    web:
+      exposure:
+        # Only health is exposed — no env/beans/metrics etc. Used by nginx's
+        # passive health check and by deploy/scripts/remote-deploy.sh after a restart.
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
 mybatis:
   mapper-locations: classpath:mapper/*.xml
   configuration:

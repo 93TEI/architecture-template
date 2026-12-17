@@ -49,7 +49,7 @@ public class SecurityConfig {
     ) throws Exception {
         http
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/", "/error", "/css/**", "/js/**").permitAll()
+                        .requestMatchers("/", "/error", "/css/**", "/js/**", "/actuator/health").permitAll()
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth2 -> oauth2

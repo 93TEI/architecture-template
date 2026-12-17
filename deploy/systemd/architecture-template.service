@@ -1,0 +1,20 @@
+[Unit]
+Description=architecture-template (Spring Boot WAR, run as an executable jar)
+After=network.target
+
+[Service]
+Type=simple
+User=app
+WorkingDirectory=/opt/architecture-template
+# The WAR produced by spring-boot-maven-plugin is also directly executable
+# (embedded Tomcat), so no separate servlet container is needed on the WAS
+# node — only an external container deploy path, which this reference
+# architecture doesn't use.
+ExecStart=/usr/bin/java -jar /opt/architecture-template/app.war
+EnvironmentFile=/opt/architecture-template/architecture-template.env
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
