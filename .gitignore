@@ -45,8 +45,12 @@ hs_err_pid*
 # Testcontainers / Docker local state
 .testcontainers.properties
 
-# Markdown docs (AGENTS.md, README.md, ...) stay local only — never push to GitHub
+# Markdown docs (AGENTS.md, infra/terraform/README.md, ...) stay local
+# only — never push to GitHub. The root README.md is the one deliberate
+# exception (anchored with a leading slash so it doesn't also un-ignore
+# infra/terraform/README.md or any other nested README.md).
 *.md
+!/README.md
 
 # Terraform (infra/terraform) — state and real var files contain secrets,
 # never commit them; only terraform.tfvars.example is tracked.
