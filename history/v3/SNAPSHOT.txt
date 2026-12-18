@@ -1,0 +1,83 @@
+architecture-template — v3 스냅샷
+(v2 이후 이번에 새로 추가/수정되어 GitHub에 올라가는 상태)
+
+이번 버전의 출발점: v2까지 구현한 뒤 스스로 비판적으로 재검토한 결과("너가 만들었다고 생각하지
+말고 자가 평가해봐") 3개의 실질적 결함을 발견함 — 각 조각은 슬라이스별 리뷰를 통과했지만 전체
+그림에는 빠진 게 있던 경우들이다.
+
+v2 대비 추가/수정된 것
+----------------------
+0. AGENTS.md §6에 리뷰 하네스 2종 추가 (재발 방지)
+   - 완전성 리뷰(요구사항 커버리지 매트릭스): AGENTS.md 모든 요구사항에 ID를 매기고 레포 전체를
+     대조, "구현 안 된 ID"를 찾는 리뷰
+   - 런타임 경로 감사 리뷰: "실제 트리거 지점 → 끝"까지만 추적, 스타일/정합성은 평가하지 않음
+   - 둘 다 "이전에 통과한 슬라이스는 재검토 금지" 규칙의 예외로, 전체 구현 완료 시점에 1회 수행
+   - 원인: 매 리뷰를 "방금 구현한 슬라이스"로 좁게 스코프 지정해서, 전체 요구사항 커버리지나
+     런타임 트리거 경로를 묻는 리뷰가 한 번도 없었음
+
+1. 배치가 실제로 트리거되지 않던 결함 수정
+   - `spring.batch.job.enabled: false`는 "앱 기동 시 자동 실행"만 막을 뿐, Job/Step 빈을 실제로
+     실행하는 코드가 전혀 없었음(JobLauncher.run()을 아무도 호출하지 않음)
+   - `MemberDailyStatisticsScheduler` 신설(@Scheduled, 매일 00:05 KST) — WAS 2대의 동시 실행은
+     Spring Batch JobRepository의 메타데이터 유니크 제약을 분산 락처럼 활용해 처리
+     (JobInstanceAlreadyCompleteException/JobExecutionAlreadyRunningException을 "다른 노드가
+     이미 처리함"으로 삼킴)
+   - TDD로 4개 테스트 작성(MemberDailyStatisticsSchedulerTest)
+
+2. Redis가 Terraform 인프라에서 통째로 빠졌던 결함 수정
+   - `terraform providers schema -json`으로 ncloud provider에 실제 매니지드 Redis 리소스
+     (ncloud_redis, ncloud_redis_config_group)가 있음을 확인하고 그 리소스로 작성
+   - WAS 서브넷에 배치(세션 저장소라 WAS와 같은 네트워크 경계), mode=SIMPLE(단일 노드)
+   - ACG는 ncloud_redis가 자동 생성한 것에 규칙만 추가(이 리소스엔 ACG를 직접 지정하는 인자가 없음)
+
+3. DB LB를 실제 트래픽 경로로 재배선
+   - WAS LB는 현행 유지(nginx가 WAS를 직접 보는 passive health check가 의도된 설계임을 재확인)
+   - DB_HOST를 DB 서버 private IP 대신 DB LB(ncloud_lb.db) 도메인으로 바꿔서, 나중에 read
+     replica를 추가할 때 WAS 설정을 안 건드려도 되는 구조로 변경
+
+4. HikariCP 커넥션 풀 15~20으로 설정
+   - maximum-pool-size: 20, minimum-idle: 15 (WAS 2대 기준 최대 40, MariaDB 기본
+     max_connections 151 범위 내)
+
+4-1. 통계 배치 전용 read 테이블 도입
+   - V3 마이그레이션으로 `member_registration_read` 신설, registered_date 인덱스
+   - 회원 저장 시 `member` INSERT와 같은 트랜잭션으로 동기 이중쓰기(@Transactional)
+   - 배치 집계 쿼리가 이 read 테이블만 조회 — 로그인 쓰기 트래픽과 더 이상 경합하지 않음
+   - 복제(replica)가 아니라 같은 DB 인스턴스 안의 가벼운 CQRS 축소판
+   - 이중쓰기 검증 테스트 추가(MemberMapperRepositoryAdapterTest)
+
+4-2. NAT Gateway를 AZ별로 이중화
+   - 기존엔 NAT Gateway가 AZ #1에만 1개 있어서, 그 AZ가 죽으면 AZ #2의(멀쩡한) WAS/DB 서버까지
+     인터넷 아웃바운드를 잃는 비대칭이 있었음
+   - AZ마다 전용 NATGW 서브넷 + NAT Gateway + 커스텀 private 라우트 테이블을 두고,
+     ncloud_route_table_association으로 각 AZ의 WAS/DB 서브넷을 그 AZ의 라우트 테이블에만 연결
+   - 네이버클라우드는 한국에 리전이 1개(KR)뿐이라 "다른 지역" 분리는 AZ(KR-1/KR-2) 단위로만
+     가능함을 WebFetch로 확인 — 해외 리전으로의 진짜 멀티 리전 DR은 이번엔 범위 밖으로 확정
+
+5. SecurityFilterChain 검증 테스트 추가
+   - 기존 SecurityConfig는 필터체인 기반으로 구성돼 있었지만 검증하는 테스트가 전혀 없었음
+   - SecurityConfigTest 5개: permitAll 경로 200, 그 외 경로 미인증 시 Keycloak 리다이렉트,
+     OAuth2 인가요청/인가된클라이언트 저장소가 세션 기반 구현체인지, 로그아웃 시 세션 무효화
+   - OAuth2ClientAutoConfiguration을 제외하고 정적 ClientRegistration으로 대체해 실제 Keycloak
+     서버 없이도 필터체인 자체를 검증(네트워크 호출 없음)
+
+6. 배포 아티팩트를 "jar + 운영환경 번들"로 묶어 무중단 교체
+   - 기존엔 Terraform의 ncloud_init_script가 systemd 유닛/sudoers를 최초 부팅 시 1회만 설치해서,
+     이후 deploy/systemd/*를 고쳐도 이미 떠 있는 서버엔 반영 안 되는 drift 문제가 있었음
+   - Jenkins Package 스테이지가 app.war + systemd 유닛 + sudoers를
+     architecture-template-deploy.tar.gz 하나로 묶고, remote-deploy.sh가 그 번들 통째로
+     교체·설치 → WAR 버전과 systemd/sudoers 버전이 구조적으로 어긋날 수 없음
+   - 루트 권한이 필요한 설치는 apply-config.sh(루트 소유, sudoers가 고정 인자만 허용)로만 가능 —
+     app 계정에 cp/visudo를 넓게 열어주지 않음
+
+7. Jenkins → WAS SSH 경로: 배스천 호스트 추가
+   - "Jenkins를 VPC 내부로 이전"(B안)은 "그럼 Jenkins엔 누가 접근하나"라는 같은 문제를 한 단계
+     위로 옮길 뿐이라 기각, 배스천 호스트(A안)로 확정
+   - Web 서브넷(이미 Public)에 배스천 1대 추가, 전용 ACG(ops_allowed_cidr, 기본값 없음)
+   - WAS ACG의 SSH 인바운드를 배스천의 private IP 하나에서만 허용하도록 변경(jenkins_ssh_allowed_cidr
+     변수 제거) — Jenkins가 어디 있든 배스천을 거치지 않으면 WAS에 SSH가 닿지 않음
+   - bastion_public_ip output 추가, ssh -J ProxyJump 사용법을 README/infra 모듈 README에 문서화
+
+테스트: 기존 17개(v2) → 23개(v1 13개 + 스케줄러 4 + 이중쓰기 1 + SecurityConfig 5) 전부 PASS.
+terraform fmt/validate PASS. nginx -t PASS(변경 없음, 더미 IP로 재확인). remote-deploy.sh는
+bash -n + tar 번들 압축/해제 로직을 더미 파일로 드라이런해서 확인.

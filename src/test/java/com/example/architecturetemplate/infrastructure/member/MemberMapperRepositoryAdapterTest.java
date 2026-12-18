@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.containers.MariaDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -27,10 +28,12 @@ class MemberMapperRepositoryAdapterTest {
     static final MariaDBContainer<?> MARIADB = new MariaDBContainer<>("mariadb:11.4");
 
     private final MemberRepository sut;
+    private final JdbcTemplate jdbcTemplate;
 
     @Autowired
-    MemberMapperRepositoryAdapterTest(MemberRepository sut) {
+    MemberMapperRepositoryAdapterTest(MemberRepository sut, JdbcTemplate jdbcTemplate) {
         this.sut = sut;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Test
@@ -66,5 +69,25 @@ class MemberMapperRepositoryAdapterTest {
         long after = sut.countCreatedOn(today);
 
         assertThat(after).isEqualTo(before + 1);
+    }
+
+    @Test
+    void 회원_저장시_배치_전용_read_테이블에도_같은_트랜잭션으로_동시에_기록된다() {
+        String sub = "dual-write-sub-" + System.nanoTime();
+        Instant createdAt = Instant.now();
+        Member member = Member.newMember(sub, "dual@example.com", "이중쓰기회원", createdAt);
+
+        Member saved = sut.save(member);
+
+        Long readRowCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM member_registration_read WHERE member_id = ?",
+                Long.class, saved.id());
+        LocalDate expectedDate = createdAt.atZone(ZoneOffset.UTC).toLocalDate();
+        LocalDate storedDate = jdbcTemplate.queryForObject(
+                "SELECT registered_date FROM member_registration_read WHERE member_id = ?",
+                LocalDate.class, saved.id());
+
+        assertThat(readRowCount).isEqualTo(1L);
+        assertThat(storedDate).isEqualTo(expectedDate);
     }
 }

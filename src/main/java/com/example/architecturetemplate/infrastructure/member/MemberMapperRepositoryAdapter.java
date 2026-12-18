@@ -3,8 +3,10 @@ package com.example.architecturetemplate.infrastructure.member;
 import com.example.architecturetemplate.domain.member.Member;
 import com.example.architecturetemplate.domain.member.MemberRepository;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 @Repository
@@ -22,10 +24,17 @@ public class MemberMapperRepositoryAdapter implements MemberRepository {
                 .map(this::toDomain);
     }
 
+    // @Transactional so the member insert and the read-table dual-write
+    // below commit or roll back together — a member that exists in
+    // `member` but is missing from `member_registration_read` (or vice
+    // versa) would silently corrupt the batch's daily count.
     @Override
+    @Transactional
     public Member save(Member member) {
         MemberRow row = toRow(member);
         memberMapper.insert(row);
+        LocalDate registeredDate = row.getCreatedAt().atZone(ZoneOffset.UTC).toLocalDate();
+        memberMapper.insertRegistrationRead(row.getId(), registeredDate, row.getCreatedAt());
         return member.withId(row.getId());
     }
 

@@ -1,9 +1,16 @@
 # Install at /etc/sudoers.d/architecture-template on each WAS node
 # (e.g. `visudo -cf` to validate, then copy with mode 0440).
 #
-# remote-deploy.sh runs as the "app" user over SSH and needs to restart the
-# systemd service without an interactive password prompt. This grants
-# exactly that one command — nothing broader — closing the gap flagged in
-# review: "sudo systemctl restart" was assumed to work with no
-# accompanying NOPASSWD provisioning.
+# remote-deploy.sh runs as the "app" user over SSH and needs two
+# privileged operations without an interactive password prompt:
+#   1. Restart the systemd service — closes the gap flagged in review:
+#      "sudo systemctl restart" was assumed to work with no accompanying
+#      NOPASSWD provisioning.
+#   2. Run apply-config.sh with EXACTLY these two fixed arguments (the
+#      bundle's extraction directory is always the same path, see
+#      remote-deploy.sh) — this installs the deploy bundle's systemd
+#      unit/sudoers files as root. The arguments are pinned, not a
+#      wildcard (`apply-config.sh *`), so the app user cannot pass this
+#      rule arbitrary paths to read/validate/install as root.
 app ALL=(root) NOPASSWD: /usr/bin/systemctl restart architecture-template
+app ALL=(root) NOPASSWD: /opt/architecture-template/bin/apply-config.sh /opt/architecture-template/incoming/architecture-template.service /opt/architecture-template/incoming/architecture-template-sudoers

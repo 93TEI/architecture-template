@@ -23,10 +23,22 @@
         VALUES (#{keycloakSub}, #{email}, #{name}, #{createdAt})
     </insert>
 
+    <!-- Dual-write target for the batch-only read table (see
+         V3__create_member_registration_read.sql). Called by
+         MemberMapperRepositoryAdapter#save in the same transaction as
+         the member insert above. -->
+    <insert id="insertRegistrationRead">
+        INSERT INTO member_registration_read (member_id, registered_date, created_at)
+        VALUES (#{memberId}, #{registeredDate}, #{createdAt})
+    </insert>
+
+    <!-- Reads from member_registration_read, not member: the daily
+         stats batch's count query no longer competes with login's INSERT
+         traffic on the same table/index (AGENTS.md section 6). -->
     <select id="countCreatedOn" resultType="long">
         SELECT COUNT(*)
-        FROM member
-        WHERE DATE(created_at) = #{date}
+        FROM member_registration_read
+        WHERE registered_date = #{date}
     </select>
 
 </mapper>

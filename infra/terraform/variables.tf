@@ -53,25 +53,22 @@ variable "loadb_private_subnet_cidr" {
   default     = "10.0.32.0/28"
 }
 
-variable "natgw_subnet_cidr" {
-  description = "Dedicated usage_type=NATGW subnet for the NAT Gateway (nat-gateway.tf), mirroring how the LOADB subnets above are dedicated to load balancers rather than shared with server traffic — this is what the provider's own docs/resources/nat_gateway.md example does."
-  type        = string
-  default     = "10.0.33.0/28"
+variable "natgw_subnet_cidrs" {
+  description = "Dedicated usage_type=NATGW subnet CIDRs, one per AZ (nat-gateway.tf) — a NAT Gateway per AZ, each with its own subnet, mirroring how the LOADB subnets above are dedicated to load balancers rather than shared with server traffic. One per AZ (not a single shared one) so that one AZ's outage doesn't also cut off the other AZ's outbound internet access."
+  type        = list(string)
+  default     = ["10.0.33.0/28", "10.0.34.0/28"]
 }
 
 # --- Compute --------------------------------------------------------------
 
-variable "jenkins_ssh_allowed_cidr" {
+variable "ops_allowed_cidr" {
   description = <<-EOT
-    CIDR allowed to SSH into WAS instances on port 22 for Jenkins'
-    direct-SSH deploy (AGENTS.md section 4). No default on purpose: the
-    AGENTS.md infra diagram puts the WAS subnet entirely inside a Private
-    subnet, but doesn't say where Jenkins itself runs relative to that
-    subnet (on a bastion, peered VPC, VPN, or inside the VPC). That gap is
-    not resolved here — forcing the caller to supply this value instead of
-    defaulting to 0.0.0.0/0 is a deliberate guard against silently opening
-    SSH to the internet; actually closing the gap (e.g. a bastion host or
-    Jenkins-in-VPC) is a TODO, see infra/terraform/README.md.
+    CIDR allowed to SSH into the bastion host (bastion.tf) on port 22.
+    No default on purpose — must be the operator's/Jenkins' own actual
+    IP or office CIDR, never 0.0.0.0/0. WAS itself only accepts SSH from
+    the bastion's private IP (security-groups.tf), so this is the single
+    real entry point for Jenkins' direct-SSH deploy (AGENTS.md section 4)
+    regardless of where Jenkins itself runs.
   EOT
   type        = string
 }
@@ -92,6 +89,12 @@ variable "db_server_spec_filter" {
   description = "Regex for the ncloud_server_product data source's product_name filter, for the DB instance."
   type        = string
   default     = "2.*vCPU.*8GB"
+}
+
+variable "redis_version" {
+  description = "Redis engine version code for ncloud_redis_config_group (e.g. \"7.0.13-simple\" — verify against the account's currently offered versions with `terraform plan` before apply, account/region-specific like the server image/spec filters above)."
+  type        = string
+  default     = "7.0.13-simple"
 }
 
 # --- Application bootstrap (consumed by init scripts, see compute.tf) -----

@@ -42,7 +42,7 @@ resource "ncloud_access_control_group_rule" "web" {
 resource "ncloud_access_control_group" "was" {
   vpc_no      = ncloud_vpc.main.vpc_no
   name        = "${var.project_name}-acg-was"
-  description = "WAS tier (Spring Boot/Batch): inbound app port from Web subnet only, SSH from Jenkins only."
+  description = "WAS tier (Spring Boot/Batch): inbound app port from Web subnet only, SSH from the bastion only."
 }
 
 resource "ncloud_access_control_group_rule" "was" {
@@ -58,11 +58,16 @@ resource "ncloud_access_control_group_rule" "was" {
     }
   }
 
+  # SSH is allowed only from the bastion host's own private IP (see
+  # bastion.tf) — not from an arbitrary external CIDR. Jenkins (wherever
+  # it runs) reaches WAS by first SSH'ing to the bastion, then
+  # ProxyJump-ing from there; this way, no network path to WAS exists
+  # that skips the bastion, regardless of where Jenkins itself is.
   inbound {
     protocol    = "TCP"
     port_range  = "22"
-    ip_block    = var.jenkins_ssh_allowed_cidr
-    description = "SSH for Jenkins direct-SSH deploy (AGENTS.md section 4)"
+    ip_block    = "${ncloud_server.bastion.private_ip}/32"
+    description = "SSH from the bastion host only (Jenkins deploy via ProxyJump, AGENTS.md section 4)"
   }
 
   outbound {

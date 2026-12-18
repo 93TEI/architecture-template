@@ -16,8 +16,15 @@ v2  (이번 커밋)
     (Jenkinsfile → nginx → Terraform → docker-compose)이 전부 완료된 시점.
     → 상세: v2/SNAPSHOT.txt
 
+v3  (이번 커밋)
+    자가 평가에서 발견된 결함 3개(배치 미트리거, Redis 인프라 누락, LB 장식) 수정 +
+    리뷰 프로세스 하네스 보강(완전성 리뷰/런타임 경로 감사 리뷰를 AGENTS.md §6에 상설화) +
+    사용자 지시 추가 항목(DB 커넥션 풀, read 테이블 분리, AZ별 NAT 이중화, 배포 번들링,
+    배스천 호스트, SecurityFilterChain 테스트). 테스트 17개 → 23개.
+    → 상세: v3/SNAPSHOT.txt
+
 다음 버전에서 다룰 후보 (현재 README "범위에 대한 메모" 기준)
-    - Jenkins → WAS Private 서브넷 SSH 경로(배스천/VPN) 설계
     - 배포 자동 롤백
     - Spring Boot 3.4.x → 4.0.x 마이그레이션
-    - DB 복제/클러스터링
+    - DB/Redis 복제·클러스터링
+    - 진짜 멀티 리전 재해복구(해외 리전 대기) — 필요해지면 완전히 별도 설계

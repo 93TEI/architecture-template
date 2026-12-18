@@ -7,6 +7,13 @@ spring:
     username: ${DB_USERNAME:app}
     password: ${DB_PASSWORD:}
     driver-class-name: org.mariadb.jdbc.Driver
+    hikari:
+      # 15~20 per WAS instance, explicit instruction. 2 WAS instances x
+      # max 20 = 40 connections at the DB's worst case; MariaDB's default
+      # max_connections (151) comfortably covers that plus headroom for
+      # ops/monitoring connections, so this doesn't need a DB-side bump.
+      maximum-pool-size: 20
+      minimum-idle: 15
 
   flyway:
     enabled: true

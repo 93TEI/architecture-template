@@ -5,7 +5,7 @@
 region       = "KR"
 project_name = "architecture-template"
 
-jenkins_ssh_allowed_cidr = "203.0.113.10/32" # replace with Jenkins' actual egress IP/CIDR
+ops_allowed_cidr = "203.0.113.10/32" # replace with the operator's/Jenkins' actual egress IP/CIDR — SSH to the bastion only
 
 db_name     = "architecture_template"
 db_username = "app"

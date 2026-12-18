@@ -11,6 +11,8 @@ useradd --system --create-home --shell /usr/sbin/nologin app || true
 
 mkdir -p /opt/architecture-template
 chown app:app /opt/architecture-template
+mkdir -p /opt/architecture-template/incoming
+chown app:app /opt/architecture-template/incoming
 
 cat > /etc/systemd/system/architecture-template.service <<'UNIT_EOF'
 ${systemd_unit_content}
@@ -21,6 +23,18 @@ ${sudoers_content}
 SUDOERS_EOF
 chmod 0440 /etc/sudoers.d/architecture-template
 visudo -cf /etc/sudoers.d/architecture-template
+
+# apply-config.sh itself (root-owned, 0750) is the only thing allowed to
+# install a new unit/sudoers file after this first boot — every deploy
+# after this one updates those files through it, not by writing to
+# /etc/systemd/system or /etc/sudoers.d directly (see
+# deploy/scripts/remote-deploy.sh and architecture-template-sudoers).
+mkdir -p /opt/architecture-template/bin
+cat > /opt/architecture-template/bin/apply-config.sh <<'APPLY_CONFIG_EOF'
+${apply_config_script_content}
+APPLY_CONFIG_EOF
+chmod 0750 /opt/architecture-template/bin/apply-config.sh
+chown root:root /opt/architecture-template/bin/apply-config.sh
 
 systemctl daemon-reload
 systemctl enable architecture-template

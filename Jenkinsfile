@@ -44,6 +44,24 @@ pipeline {
             steps {
                 // Tests already ran and passed above; skip re-running them here.
                 sh './mvnw -B package -DskipTests'
+
+                // Bundle the WAR together with the systemd unit/sudoers
+                // files it depends on, into ONE deploy artifact. This is
+                // what makes the deploy "atomic" in the sense that
+                // matters here: a node's WAR version and its
+                // systemd/sudoers version can never end up mismatched,
+                // because they are always copied, versioned, and
+                // installed together as a single tar.gz (see
+                // deploy/scripts/remote-deploy.sh for the remote side).
+                sh '''
+                    set -e
+                    rm -rf target/bundle
+                    mkdir -p target/bundle
+                    cp target/architecture-template.war target/bundle/app.war
+                    cp deploy/systemd/architecture-template.service target/bundle/architecture-template.service
+                    cp deploy/systemd/architecture-template-sudoers target/bundle/architecture-template-sudoers
+                    tar czf target/architecture-template-deploy.tar.gz -C target/bundle .
+                '''
             }
         }
 
@@ -61,15 +79,15 @@ pipeline {
                             sh """
                                 set -e
                                 scp -o StrictHostKeyChecking=accept-new \
-                                    target/architecture-template.war \
-                                    ${params.SSH_USER}@${host}:/tmp/architecture-template.war
+                                    target/architecture-template-deploy.tar.gz \
+                                    ${params.SSH_USER}@${host}:/tmp/architecture-template-deploy.tar.gz
 
                                 scp -o StrictHostKeyChecking=accept-new \
                                     deploy/scripts/remote-deploy.sh \
                                     ${params.SSH_USER}@${host}:/tmp/remote-deploy.sh
 
                                 ssh -o StrictHostKeyChecking=accept-new ${params.SSH_USER}@${host} \
-                                    'bash /tmp/remote-deploy.sh /tmp/architecture-template.war'
+                                    'bash /tmp/remote-deploy.sh /tmp/architecture-template-deploy.tar.gz'
                             """
                         }
                     }

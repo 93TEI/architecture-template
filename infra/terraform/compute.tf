@@ -55,8 +55,9 @@ resource "ncloud_init_script" "was" {
   # drift between what this provisions and what remote-deploy.sh assumes
   # is already in place.
   content = templatefile("${path.module}/templates/init-was.sh.tftpl", {
-    systemd_unit_content = file("${path.module}/../../deploy/systemd/architecture-template.service")
-    sudoers_content      = file("${path.module}/../../deploy/systemd/architecture-template-sudoers")
+    systemd_unit_content        = file("${path.module}/../../deploy/systemd/architecture-template.service")
+    sudoers_content             = file("${path.module}/../../deploy/systemd/architecture-template-sudoers")
+    apply_config_script_content = file("${path.module}/../../deploy/systemd/apply-config.sh")
   })
 }
 
