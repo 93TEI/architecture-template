@@ -5,6 +5,10 @@ import com.example.architecturetemplate.infrastructure.statistics.MemberDailySta
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.security.oauth2.client.servlet.OAuth2ClientAutoConfiguration;
+import org.springframework.context.annotation.Bean;
+
+import java.time.Clock;
+import java.time.ZoneId;
 
 /**
  * Shared minimal Spring Boot context for MyBatis mapper integration tests
@@ -31,4 +35,13 @@ import org.springframework.boot.autoconfigure.security.oauth2.client.servlet.OAu
         MemberDailyStatisticsMapperRepositoryAdapter.class
 })
 public class MapperTestApplication {
+
+    // Matches AppConfig's production zone (Asia/Seoul) — MemberMapperRepositoryAdapter
+    // buckets registered_date by clock.getZone(), so the test context needs
+    // the same zone or date-boundary assertions would silently test a zone
+    // that production never actually uses.
+    @Bean
+    public Clock clock() {
+        return Clock.system(ZoneId.of("Asia/Seoul"));
+    }
 }

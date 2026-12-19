@@ -14,7 +14,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -22,6 +22,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Testcontainers
 @SpringBootTest(classes = MapperTestApplication.class)
 class MemberMapperRepositoryAdapterTest {
+
+    // Asia/Seoul here, not UTC: this must match AppConfig's production
+    // clock zone, which MemberMapperRepositoryAdapter buckets
+    // registered_date by. Using UTC here would pass even if that zone
+    // wiring regressed, defeating the point of this test (see
+    // AppConfig's Javadoc for the real bug this zone mismatch caused).
+    private static final ZoneId APP_ZONE = ZoneId.of("Asia/Seoul");
 
     @Container
     @ServiceConnection
@@ -59,8 +66,8 @@ class MemberMapperRepositoryAdapterTest {
 
     @Test
     void 특정_날짜에_생성된_회원_수를_센다() {
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        Instant createdAt = today.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds(60);
+        LocalDate today = LocalDate.now(APP_ZONE);
+        Instant createdAt = today.atStartOfDay(APP_ZONE).toInstant().plusSeconds(60);
         String sub = "count-sub-" + System.nanoTime();
         sut.save(Member.newMember(sub, "count@example.com", "카운트회원", createdAt));
 
@@ -82,12 +89,28 @@ class MemberMapperRepositoryAdapterTest {
         Long readRowCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM member_registration_read WHERE member_id = ?",
                 Long.class, saved.id());
-        LocalDate expectedDate = createdAt.atZone(ZoneOffset.UTC).toLocalDate();
+        LocalDate expectedDate = createdAt.atZone(APP_ZONE).toLocalDate();
         LocalDate storedDate = jdbcTemplate.queryForObject(
                 "SELECT registered_date FROM member_registration_read WHERE member_id = ?",
                 LocalDate.class, saved.id());
 
         assertThat(readRowCount).isEqualTo(1L);
         assertThat(storedDate).isEqualTo(expectedDate);
+    }
+
+    @Test
+    void 서울_자정_직후_가입은_UTC_전날이_아니라_서울_당일로_기록된다() {
+        // 2026-12-19 00:30 Asia/Seoul == 2026-12-18 15:30 UTC. If
+        // registered_date were ever bucketed by UTC again, this would
+        // land on 12-18 instead of the correct 12-19.
+        Instant justAfterSeoulMidnight = Instant.parse("2026-12-18T15:30:00Z");
+        String sub = "seoul-midnight-sub-" + System.nanoTime();
+
+        Member saved = sut.save(Member.newMember(sub, "midnight@example.com", "자정회원", justAfterSeoulMidnight));
+
+        LocalDate storedDate = jdbcTemplate.queryForObject(
+                "SELECT registered_date FROM member_registration_read WHERE member_id = ?",
+                LocalDate.class, saved.id());
+        assertThat(storedDate).isEqualTo(LocalDate.of(2026, 12, 19));
     }
 }

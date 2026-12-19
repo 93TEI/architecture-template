@@ -1,0 +1,63 @@
+architecture-template — v3.1 스냅샷
+(v3 이후 이번에 새로 추가/수정되어 GitHub에 올라가는 상태)
+
+이번 버전의 출발점: v3까지는 "자가 평가(코드/설계 재검토)"로 결함을 찾았지만, 전부 모킹
+테스트나 읽기 기반 리뷰로 확인한 것이었다. 이번엔 docker-compose로 실제 MariaDB/Redis/Keycloak을
+띄우고, 실제 OAuth2 로그인·실제 배치 실행까지 모킹 없이 직접 수행해서 검증했다 — 그 과정에서
+모킹 테스트로는 애초에 재현되지 않던 버그 3건과, 별도로 코드 점검 중 발견한 죽은 파라미터 버그
+1건, 총 4건을 찾아 수정했다.
+
+v3 대비 추가/수정된 것
+----------------------
+1. 서울 크론 vs UTC 클록 날짜 어긋남 버그 수정
+   - `MemberDailyStatisticsScheduler`는 `zone = "Asia/Seoul"` 크론으로 서울 자정 기준에 돌지만,
+     `AppConfig`의 `Clock` 빈은 UTC였음 — 서울 00:05 시점의 UTC는 아직 전날 15:05라서,
+     `LocalDate.now(clock).minusDays(1)`이 의도한 날짜보다 하루 더 과거를 가리켰음
+   - `member_registration_read`의 `registered_date`도 같은 이유로 서울 자정 직후 가입자가
+     전날로 잘못 집계될 수 있었음
+   - `AppConfig`의 `Clock` 빈을 `Clock.system(ZoneId.of("Asia/Seoul"))`로 통일, 날짜 버킷팅을
+     전부 이 clock 기준으로 변경. 서울 자정 경계 케이스 회귀 테스트 추가
+
+2. Redis 세션 직렬화 실패 버그 수정 (실제 Keycloak 로그인으로만 재현됨)
+   - 실제 Keycloak discovery 문서를 쓰는 `ClientRegistrations.fromOidcIssuerLocation`은 그
+     메타데이터를 nimbus/json-smart 타입(`OrderedJSONObject`, `JSONArray`)으로
+     `ClientRegistration`에 담는데, Spring Security의 Jackson allowlist가 이 타입들을 몰라서
+     로그인 직후 세션을 Redis에서 다시 읽는 순간 500 ("is not in the allowlist")
+   - 수동으로 만든 `ClientRegistration`(실제 discovery 호출 없음)을 쓰던 기존
+     RedisSessionConfigTest는 이 필드가 비어있어서 통과했던 것 — 모킹으로는 구조적으로
+     재현 불가능한 버그였음
+   - `RedisSessionConfig`에 `@JsonTypeInfo(use = JsonTypeInfo.Id.NONE)` 믹스인을 추가해 이
+     두 타입만 default typing을 끄고 평범한 Map/List로 직렬화되도록 수정
+   - 실제 discovery 메타데이터를 재현하는 회귀 테스트를 RedisSessionConfigTest에 추가
+
+3. 익명 OidcUser 서브클래스로 인한 Redis 직렬화 실패 버그 수정 (실제 로그인 재검증으로 발견)
+   - `CustomOidcUserService`가 `getName()`을 오버라이드하려고
+     `new DefaultOidcUser(...) { ... }` 익명 서브클래스를 반환했는데, 익명 클래스는 안정적인
+     타입명/기본 생성자가 없어 세션을 Redis에서 다시 읽는 순간 500
+   - 익명 서브클래스 제거, 표시용 이름은 `HomeController`가
+     `MemberRepository.findByKeycloakSub(oidcUser.getSubject())`로 DB에서 직접 조회하도록 변경
+
+4. 배치 Step이 targetDate 파라미터를 무시하던 버그 수정
+   - `MemberDailyStatisticsJobConfig`의 Step 탈릿이 스케줄러가 넘긴 `targetDate` JobParameter를
+     읽지 않고 자체적으로 "어제"를 다시 계산 — 수동 백필 등 특정 날짜 재실행 시 그 파라미터가
+     조용히 무시되는 죽은 코드였음
+   - `JobParameters.getString("targetDate")`를 실제로 읽어 쓰도록 수정, 이제 불필요해진 Step의
+     `Clock` 의존성 제거
+   - 실제 JobLauncher + Testcontainers로 돌리는 통합 테스트(MemberDailyStatisticsJobConfigTest)
+     신규 추가 — 모킹된 Job/Step이 아니라 진짜 Spring Batch 실행 경로를 검증
+
+최종 검증
+---------
+- docker-compose로 MariaDB/Redis/Keycloak을 실제로 띄우고, 실제 앱(mvn spring-boot:run)을
+  구동해 curl로 OAuth2 로그인 전체 과정을 모킹 없이 수행 → 세션 쿠키로 재요청 시 200,
+  실제 DB에 member/member_registration_read 행이 올바르게 기록됨을 docker exec로 확인
+- 같은 실행 중인 DB에 대해 배치를 수동 트리거(`--spring.batch.job.enabled=true
+  --spring.batch.job.name=memberDailyStatisticsJob targetDate=2026-12-19`)로 재기동 →
+  member_daily_statistics에 stat_date=2026-12-19, new_member_count=1 정확히 기록됨을 확인
+- mvn test 전체 23개(v3) → 26개 전부 PASS
+- 검증 후 앱 프로세스 종료, docker compose down으로 스택 정리
+
+이번 라운드가 드러낸 것: 수동으로 만든 테스트 픽스처(hand-built ClientRegistration, 고정
+Clock)는 "코드가 맞는 모양으로 돌아간다"만 보여줄 뿐, 실제 외부 시스템(Keycloak discovery,
+실제 타임존 크론 트리거)이 주입하는 데이터/타이밍까지는 재현하지 못한다 — 모킹 기반 리뷰와
+실제 플로우 검증은 서로 다른 결함을 잡아내는 별개의 리뷰 범주다.
