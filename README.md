@@ -10,12 +10,15 @@ Keycloak OAuth2/OIDC 로그인 + Redis 세션 + MyBatis/MariaDB + Spring Batch �
 ## 버전 히스토리
 
 이 저장소는 버전 태그 대신 [`history/`](./history/) 폴더로 변경 이력을 남긴다
-([`history/CHANGELOG.txt`](./history/CHANGELOG.txt) 참고). 현재 공개된 코드는 **v3**
-(자가 평가에서 발견된 결함 수정: 배치 스케줄러 실제 트리거, Redis/배스천 Terraform 추가, AZ별
-NAT 이중화, DB LB 재배선, read 테이블 분리, 번들 배포, Spring Security 필터체인 테스트, 리뷰
-하네스 보강)이고, 그 이전 상태는 각각 **v2**(네이버클라우드 Terraform 인프라 + 로컬
-docker-compose 개발환경 추가)와 **v1**(회원 로그인/배치 핵심 슬라이스 + Jenkins CI/CD + nginx
-무중단 배포)으로 기록되어 있다.
+([`history/CHANGELOG.txt`](./history/CHANGELOG.txt) 참고). 현재 공개된 코드는 **v3.1**
+(docker-compose로 실제 MariaDB/Redis/Keycloak을 띄우고 모킹 없이 실제 로그인·실제 배치 실행까지
+검증해서 찾은 버그 4개 수정: 서울 크론/UTC 클록 날짜 어긋남, 실제 Keycloak discovery
+메타데이터의 Redis/Jackson 직렬화 실패, 익명 OidcUser 서브클래스의 Redis/Jackson 직렬화 실패,
+배치의 죽은 targetDate 파라미터)이고, 그 이전 상태는 각각 **v3**(자가 평가에서 발견된 결함 수정:
+배치 스케줄러 실제 트리거, Redis/배스천 Terraform 추가, AZ별 NAT 이중화, DB LB 재배선, read
+테이블 분리, 번들 배포, Spring Security 필터체인 테스트, 리뷰 하네스 보강), **v2**(네이버클라우드
+Terraform 인프라 + 로컬 docker-compose 개발환경 추가), **v1**(회원 로그인/배치 핵심 슬라이스 +
+Jenkins CI/CD + nginx 무중단 배포)으로 기록되어 있다.
 
 ## 기술 스택
 

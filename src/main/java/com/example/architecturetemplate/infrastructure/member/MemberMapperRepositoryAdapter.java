@@ -5,17 +5,19 @@ import com.example.architecturetemplate.domain.member.MemberRepository;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Optional;
 
 @Repository
 public class MemberMapperRepositoryAdapter implements MemberRepository {
 
     private final MemberMapper memberMapper;
+    private final Clock clock;
 
-    public MemberMapperRepositoryAdapter(MemberMapper memberMapper) {
+    public MemberMapperRepositoryAdapter(MemberMapper memberMapper, Clock clock) {
         this.memberMapper = memberMapper;
+        this.clock = clock;
     }
 
     @Override
@@ -33,7 +35,12 @@ public class MemberMapperRepositoryAdapter implements MemberRepository {
     public Member save(Member member) {
         MemberRow row = toRow(member);
         memberMapper.insert(row);
-        LocalDate registeredDate = row.getCreatedAt().atZone(ZoneOffset.UTC).toLocalDate();
+        // registered_date is bucketed in the app's own zone (clock.getZone(),
+        // Asia/Seoul — see AppConfig), not UTC: it must match the zone the
+        // daily batch's "yesterday" is computed in
+        // (MemberDailyStatisticsScheduler), or a member registered right
+        // after Seoul midnight would be miscounted into the wrong day.
+        LocalDate registeredDate = row.getCreatedAt().atZone(clock.getZone()).toLocalDate();
         memberMapper.insertRegistrationRead(row.getId(), registeredDate, row.getCreatedAt());
         return member.withId(row.getId());
     }
