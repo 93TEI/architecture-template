@@ -11,7 +11,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -26,7 +25,11 @@ class MemberDailyStatisticsSchedulerTest {
 
     private final Job job = mock(Job.class);
     private final JobLauncher jobLauncher = mock(JobLauncher.class);
-    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-12-18T00:05:00Z"), ZoneOffset.UTC);
+
+    // 2026-12-19T00:05:00+09:00 (Asia/Seoul) == 2026-12-18T15:05:00Z — the
+    // instant the cron actually fires at, expressed the same way
+    // production's Clock bean (AppConfig, zoned to Asia/Seoul) sees it.
+    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-12-18T15:05:00Z"), ZoneId.of("Asia/Seoul"));
 
     @Test
     void 매일_정해진_시각에_어제_날짜를_파라미터로_배치를_실행한다() throws Exception {
@@ -35,7 +38,11 @@ class MemberDailyStatisticsSchedulerTest {
 
         scheduler.runDailyStatisticsJob();
 
-        LocalDate expectedTargetDate = LocalDate.now(fixedClock).minusDays(1);
+        // Hardcoded, not derived from fixedClock again: the cron fires at
+        // Seoul midnight on 12-19, so "yesterday" must be 12-18 — a UTC
+        // clock would have wrongly computed 12-17 here (the bug this test
+        // is meant to catch; see AppConfig's Javadoc).
+        LocalDate expectedTargetDate = LocalDate.of(2026, 12, 18);
         verify(jobLauncher, times(1)).run(eq(job), any());
         verify(jobLauncher).run(eq(job), argThatTargetDateEquals(expectedTargetDate));
     }

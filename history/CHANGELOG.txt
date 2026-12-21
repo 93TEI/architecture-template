@@ -23,6 +23,15 @@ v3  (이번 커밋)
     배스천 호스트, SecurityFilterChain 테스트). 테스트 17개 → 23개.
     → 상세: v3/SNAPSHOT.txt
 
+v3.1 (이번 커밋)
+    v3까지의 결함은 전부 모킹 테스트/읽기 기반 리뷰로 찾은 것이었는데, 이번엔 docker-compose로
+    실제 MariaDB/Redis/Keycloak을 띄우고 실제 로그인·실제 배치 실행까지 모킹 없이 직접
+    수행해서 검증. 그 과정에서 모킹으로는 재현 불가능했던 버그 3개(서울 크론/UTC 클록 날짜
+    어긋남, 실제 Keycloak discovery 메타데이터의 Redis/Jackson 직렬화 실패, 익명 OidcUser
+    서브클래스의 Redis/Jackson 직렬화 실패) + 코드 점검 중 발견한 죽은 JobParameter 버그 1개,
+    총 4개를 수정. 테스트 23개 → 26개.
+    → 상세: v3.1/SNAPSHOT.txt
+
 다음 버전에서 다룰 후보 (현재 README "범위에 대한 메모" 기준)
     - 배포 자동 롤백
     - Spring Boot 3.4.x → 4.0.x 마이그레이션
